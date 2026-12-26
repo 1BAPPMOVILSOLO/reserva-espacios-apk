@@ -141,6 +141,10 @@ erDiagram
         string estado
         string correoUsuario
         string horaIngreso
+        int asistentes
+        string invitados
+        string horaSalida
+        string historial
     }
 ```
 
@@ -178,6 +182,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     state "En uso" as EnUso
+    state "No asistió" as NoAsistio
     [*] --> Pendiente: el docente la solicita
     Pendiente --> Aprobada: el administrador la aprueba
     Pendiente --> Rechazada: el administrador la rechaza
@@ -185,6 +190,8 @@ stateDiagram-v2
     Aprobada --> Cancelada: el docente la cancela
     Aprobada --> EnUso: registrar ingreso (el mismo día)
     EnUso --> Finalizada: registrar salida
+    Aprobada --> NoAsistio: pasan 10 minutos sin ingreso
+    NoAsistio --> [*]
     Rechazada --> [*]
     Cancelada --> [*]
     Finalizada --> [*]
@@ -223,6 +230,7 @@ flowchart TD
     MENU --> SOLS
     MENU --> NUEVO["Nuevo espacio<br/>con foto"]
     MENU --> CARGA["Cargar horario"]
+    MENU --> REP["Reportes"]
     PRINCIPAL --> ESP["Espacios y calendario<br/>(igual que el docente)"]
     MENU -->|"Cerrar sesión"| LOGIN
 ```
@@ -248,13 +256,16 @@ App Android (Kotlin, Compose)  ──Retrofit──►  Microservicio Spring Boo
 - **Tres perfiles:** docente, administrativo y administrador. El administrador ve arriba la franja "VISTA ADMINISTRADOR".
 - Barra inferior con Inicio, Mis reservas, Espacios, Notificaciones y Menú, con una rayita amarilla bajo la pestaña seleccionada.
 - **Inicio:** saludo con el nombre, la foto de perfil (o las iniciales si no tiene) y el rol del usuario, botón a notificaciones, la próxima reserva aprobada con su fecha y los espacios disponibles hoy.
-- **Espacios:** lista de salas con buscador y filtro por capacidad. Cada sala abre su **calendario**, con los bloques del día disponibles, pendientes o reservados. Se puede cambiar de día y de mes (al cambiar de mes la fila de días vuelve al día 1); los días pasados y los bloques de hoy que ya pasaron no se pueden pedir.
+- **Espacios:** lista de salas con buscador y filtros por capacidad y equipamiento. Cada sala abre su **calendario**, con los bloques del día disponibles, pendientes o reservados. Se puede cambiar de día y de mes (al cambiar de mes la fila de días vuelve al día 1); los días pasados y los bloques de hoy que ya pasaron no se pueden pedir.
 - **Feriados:** en el calendario los feriados salen con el número en rojo, debajo de la fecha dice "Feriado: …" y sus bloques no se pueden reservar. Si la API de feriados no responde, el calendario funciona igual.
-- **Solicitar reserva:** al tocar un bloque libre del calendario, se abre con el espacio, la fecha y la hora ya puestos. Se elige la hora de término y el motivo. La reserva se manda al backend, queda Pendiente y aparece en Mis reservas. Si el backend la rechaza (por ejemplo, porque ese horario ya está ocupado), se muestra el motivo y se queda en el formulario.
-- **Mis reservas:** separa Pendientes, Aprobadas e Historial. Se puede cancelar una reserva y antes pide confirmar. El día de la reserva aprobada aparece **Registrar ingreso** (queda En uso con la hora) y después **Registrar salida** (queda Finalizada). En el Historial, las reservas canceladas o rechazadas se pueden **eliminar** (se borran del backend y de la copia local).
-- **Notificaciones:** la pestaña muestra las reservas aprobadas o rechazadas. Cuando el docente abre la app y una reserva suya fue aprobada o rechazada, le llega una notificación al teléfono (una vez por reserva). En Android 13 o más, la app pide el permiso de notificaciones al abrirse.
+- **Solicitar reserva:** al tocar un bloque libre del calendario, se abre con el espacio, la fecha y la hora ya puestos. Se elige la hora de término, la actividad, la cantidad de asistentes (no puede pasar la capacidad) y, si hay, los invitados externos. La reserva se manda al backend, queda Pendiente y aparece en Mis reservas. Si el backend la rechaza (por ejemplo, porque ese horario ya está ocupado), se muestra el motivo y se queda en el formulario.
+- **Mis reservas:** separa Pendientes, Aprobadas e Historial. Se puede cancelar una reserva y antes pide confirmar. El día de la reserva aprobada aparece **Registrar ingreso**, que se activa desde el inicio hasta 10 minutos después (queda En uso con la hora; si no se registra, queda como No asistió) y después **Registrar salida** (queda Finalizada). En el Historial, las reservas canceladas o rechazadas se pueden **eliminar** (se borran del backend y de la copia local).
+- **Notificaciones:** la pestaña muestra las reservas aprobadas o rechazadas. Cuando el docente abre la app y una reserva suya fue aprobada o rechazada, le llega una notificación al teléfono (una vez por reserva). También llega un recordatorio cerca de 30 minutos antes de la reserva. En Android 13 o más, la app pide el permiso de notificaciones al abrirse.
 - **Perfil (Menú):** foto de perfil con la **cámara** o desde la **galería** (la foto se achica y se comprime), se guarda en el backend y se ve también en el inicio. Desde el Menú se activa el **modo oscuro**, que queda guardado. Cerrar sesión pide confirmación.
-- **Administrador:** su inicio son las solicitudes pendientes, con cuántas hay en lista de espera para el mismo bloque, y botones para aprobar o rechazar. **No deja aprobar dos reservas que se crucen en el mismo espacio y día** (también si una ocupa varios bloques): la app lo avisa y el backend también lo revisa. Puede agregar un **nuevo espacio** con validaciones y foto. La pantalla **Cargar horario** permite elegir un archivo, pero todavía no lo lee (falta procesar el CSV).
+- **Administrador:** su inicio son las solicitudes pendientes, con cuántas hay en lista de espera para el mismo bloque, y botones para aprobar o rechazar. **No deja aprobar dos reservas que se crucen en el mismo espacio y día** (también si una ocupa varios bloques): la app lo avisa y el backend también lo revisa. Puede agregar un **nuevo espacio** con validaciones y foto. También puede **modificar** una reserva aprobada (espacio, fecha y hora), poner un espacio **en mantención** y ver el historial de cada reserva aprobada.
+- **Cargar horario:** lee un CSV con las columnas `espacio;dia;inicio;termino;asignatura;desde;hasta` ([ejemplo](docs/horario-ejemplo.csv)) y bloquea esas horas en el calendario como "Clase". Cada carga reemplaza la anterior y no pisa las reservas aprobadas. Un Excel hay que guardarlo antes como CSV.
+- **Reportes:** reservas, asistentes e inasistencias por espacio y período.
+- **Sin conexión:** si el backend no responde, se muestran los datos guardados en Room. Con la app abierta, las reservas se actualizan cada 30 segundos.
 - Mientras carga se ve una ruedita. Si no hay conexión con el backend dice "Sin conexión con el servidor" con el botón Reintentar.
 - Tema claro y oscuro con los colores del manual de marca de la sede (amarillo Pantone 1235 C y negro). El logo del login y los colores siguen el tema elegido en la app, no el del teléfono.
 
@@ -320,6 +331,7 @@ Base: `http://localhost:8081/api/v1` (desde el emulador, `http://10.0.2.2:8081/a
 | GET | `/reservas/espacio/{nombre}` | Las reservas de un espacio | 200, 404 |
 | POST | `/reservas` | Crea una reserva (queda Pendiente) | 201, 400 si la fecha ya pasó o los datos están mal, 409 si el espacio no está disponible o el horario ya está ocupado |
 | PUT | `/reservas/{id}` | Cambia la reserva o su estado (aprobar, rechazar, cancelar, ingreso, salida) | 200, 400, 404, 409 si al aprobar se cruza con otra |
+| POST | `/reservas/horario` | Carga el horario de clases y reemplaza el anterior (solo administrador) | 201, 400, 404 si un espacio no existe |
 | DELETE | `/reservas/{id}` | Elimina la reserva | 200, 404 |
 
 Ejemplo de reserva (`POST /reservas`):
@@ -348,7 +360,7 @@ La diferencia con el microservicio: el microservicio es nuestro (tiene nuestra b
 
 ## Pruebas unitarias
 
-107 pruebas con **JUnit 5** y **MockK**, en `app/src/test/java`. Prueban los ViewModels, los Repositories, los DTO y las funciones de `utils` con repositorios y APIs falsos, sin backend ni teléfono.
+121 pruebas con **JUnit 5** y **MockK**, en `app/src/test/java`. Prueban los ViewModels, los Repositories, los DTO y las funciones de `utils` con repositorios y APIs falsos, sin backend ni teléfono.
 
 Cobertura (JaCoCo):
 
